@@ -27,7 +27,7 @@ port = 56123
 [analytics]
 port = 56127
 
-[inbucket]
+[local_smtp]
 port = 56124
 
 [auth]
