@@ -3,7 +3,6 @@ import { Cake } from "lucide-react";
 import { BirthdayCampaignRecipients } from "@/components/campaigns/BirthdayCampaignRecipients";
 import { ButtonLink } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { getProfile } from "@/lib/auth";
 import { BIRTHDAY_MONTH_NAMES } from "@/lib/birthday-campaign";
 import { normalizePhone } from "@/lib/phone-utils";
 import { requireNavAccess } from "@/lib/guard";
@@ -25,13 +24,9 @@ export default async function BirthdayDetailPage({
   }
   await requireNavAccess("cumpleanos");
 
-  const [profile, patientResult] = await Promise.all([
-    getProfile(),
-    listPatientsForCampaign(id),
-  ]);
+  const patientResult = await listPatientsForCampaign(id);
   const patients = patientResult.patients;
   const contactable = patients.filter((patient) => normalizePhone(patient.phone));
-  const authorized = contactable.filter((patient) => patient.marketingConsent);
   const sentCount = contactable.filter((patient) => patient.sentAt).length;
   const monthName = BIRTHDAY_MONTH_NAMES[birthdayList.birthdayMonth - 1];
 
@@ -41,7 +36,7 @@ export default async function BirthdayDetailPage({
         title={birthdayList.name}
         subtitle={patientResult.error
           ? "No se pudo cargar el estado de los pacientes."
-          : `${monthName} ${birthdayList.birthdayYear} · ${sentCount} mensajes registrados · ${authorized.length} contactos autorizados.`}
+          : `${monthName} ${birthdayList.birthdayYear} · ${contactable.length} contactos con WhatsApp · ${sentCount} mensajes registrados.`}
         action={(
           <ButtonLink
             href={`/cumpleanos?month=${birthdayList.birthdayMonth}&year=${birthdayList.birthdayYear}`}
@@ -67,7 +62,6 @@ export default async function BirthdayDetailPage({
           campaignId={id}
           message={birthdayList.message}
           patients={patients}
-          canManageConsent={profile?.role === "admin" || profile?.role === "recepcionista"}
         />
       )}
     </div>

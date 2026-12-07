@@ -9,21 +9,20 @@ manual de envíos y canjes.
 
 **Arquitectura:** Next.js App Router con Server Actions y Supabase bajo RLS.
 Una columna generada e indexada filtra pacientes por mes; las tablas de mensaje
-y consentimiento quedan limitadas por clínica. El envío permanece manual vía
-`wa.me`.
+quedan limitadas por clínica. El envío permanece manual vía `wa.me`.
 
 ## Tareas
 
 - [x] Agregar la feature opt-in `cumpleanos`, visible como **Cumpleaños** en
   Superadmin y en el menú; conservar `campanas` sin cambios.
-- [x] Agregar el esquema de listas, canjes, plantilla global y autorizaciones,
-  con grants explícitos, RLS e índice mensual de pacientes.
+- [x] Agregar el esquema de listas, canjes y plantilla global, con grants
+  explícitos, RLS e índice mensual de pacientes.
 - [x] Separar autorización de Server Actions por tipo de lista y filtrar
   pacientes de cumpleaños en Postgres.
 - [x] Implementar editor persistente del mensaje global y copia inmutable por
   periodo.
-- [x] Implementar lista de destinatarios, confirmación de autorización,
-  apertura manual de WhatsApp, registro de envío y canje.
+- [x] Implementar lista de destinatarios, apertura manual de WhatsApp,
+  registro de envío y canje.
 - [x] Ejecutar `npm run typecheck`, `npm run check:rls` y revisar el diff.
 - [x] Confirmar que Next compila las páginas del módulo; la recopilación global
   de datos de build se detiene por falta de `SUPABASE_SERVICE_ROLE_KEY`.
@@ -36,3 +35,12 @@ y consentimiento quedan limitadas por clínica. El envío permanece manual vía
 - No activar el flag para ninguna clínica desde el código; Superadmin lo decide.
 - No exponer ni utilizar tokens del usuario.
 - No publicar, desplegar ni hacer push.
+
+## Ajuste de experiencia solicitado
+
+- Permitir seleccionar todos los contactos pendientes o elegirlos uno por uno,
+  sin registrar permisos individuales en Cumpleaños.
+- Conservar los registros previos de permisos como historial, pero retirarlos de
+  la Data API y del filtro de contactos.
+- Añadir al mensaje de WhatsApp la identificación de Dentia y una forma de
+  rechazar futuras promociones.

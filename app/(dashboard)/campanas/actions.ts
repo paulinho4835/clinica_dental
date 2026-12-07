@@ -37,7 +37,6 @@ export type CampaignPatientRow = {
   dob: string | null;
   sentAt: string | null;
   redeemedAt: string | null;
-  marketingConsent: boolean;
 };
 export type CampaignPatientsResult = {
   patients: CampaignPatientRow[];
@@ -48,7 +47,6 @@ export type SendState = { ok: true } | { ok: false; error: string };
 export type BirthdayOverview = {
   birthdayCount: number;
   withWhatsApp: number;
-  eligibleCount: number;
   error?: string;
 };
 export type BirthdayMessageTemplate = { message: string; error?: string };
@@ -109,29 +107,6 @@ async function listClinicPatients(
   }
 
   return { patients, error: null };
-}
-
-async function consentedPatientIds(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  clinicId: string,
-  patientIds: string[],
-): Promise<{ ids: Set<string>; error: string | null }> {
-  const ids = new Set<string>();
-  for (let offset = 0; offset < patientIds.length; offset += 200) {
-    const chunk = patientIds.slice(offset, offset + 200);
-    const { data, error } = await supabase
-      .from("birthday_whatsapp_consents")
-      .select("patient_id")
-      .eq("clinic_id", clinicId)
-      .eq("allowed", true)
-      .in("patient_id", chunk);
-    if (error) {
-      console.error("No se pudo cargar el consentimiento de cumpleaños.", error);
-      return { ids: new Set(), error: "No se pudo cargar el permiso de contacto. Inténtalo de nuevo." };
-    }
-    for (const row of data ?? []) ids.add(row.patient_id);
-  }
-  return { ids, error: null };
 }
 
 async function listBirthdayPhones(
@@ -316,27 +291,18 @@ export async function createCampaign(
 
 export async function getBirthdayOverview(month: number): Promise<BirthdayOverview> {
   const access = await requireBirthdayAccess();
-  if ("error" in access) return { birthdayCount: 0, withWhatsApp: 0, eligibleCount: 0, error: access.error };
+  if ("error" in access) return { birthdayCount: 0, withWhatsApp: 0, error: access.error };
   if (!Number.isInteger(month) || month < 1 || month > 12) {
-    return { birthdayCount: 0, withWhatsApp: 0, eligibleCount: 0, error: "Selecciona un mes válido." };
+    return { birthdayCount: 0, withWhatsApp: 0, error: "Selecciona un mes válido." };
   }
 
   const supabase = await createClient();
   const result = await listBirthdayPhones(supabase, access.profile.clinicId, month);
-  if (result.error) return { birthdayCount: 0, withWhatsApp: 0, eligibleCount: 0, error: result.error };
+  if (result.error) return { birthdayCount: 0, withWhatsApp: 0, error: result.error };
   const withWhatsApp = result.patients.filter((patient) => normalizePhone(patient.phone));
-  const consent = await consentedPatientIds(
-    supabase,
-    access.profile.clinicId,
-    withWhatsApp.map((patient) => patient.id),
-  );
-  if (consent.error) {
-    return { birthdayCount: 0, withWhatsApp: 0, eligibleCount: 0, error: consent.error };
-  }
   return {
     birthdayCount: result.count,
     withWhatsApp: withWhatsApp.length,
-    eligibleCount: withWhatsApp.filter((patient) => consent.ids.has(patient.id)).length,
   };
 }
 
@@ -547,7 +513,6 @@ export async function listPatientsForCampaign(
   }
 
   let redemptions: { patient_id: string; redeemed_at: string }[] = [];
-  let consents = new Set<string>();
   if (campaign.birthday_month != null) {
     const redemptionResult = await supabase
       .from("campaign_redemptions")
@@ -558,14 +523,6 @@ export async function listPatientsForCampaign(
       return { patients: [], error: "No se pudo cargar el avance de canjes. Inténtalo de nuevo." };
     }
     redemptions = redemptionResult.data ?? [];
-
-    const consentResult = await consentedPatientIds(
-      supabase,
-      profile.clinicId,
-      patients.map((patient) => patient.id),
-    );
-    if (consentResult.error) return { patients: [], error: consentResult.error };
-    consents = consentResult.ids;
   }
 
   const sendsByPatient = new Map((sends ?? []).map((s) => [s.patient_id, s.sent_at]));
@@ -579,7 +536,6 @@ export async function listPatientsForCampaign(
       dob: p.dob,
       sentAt: sendsByPatient.get(p.id) ?? null,
       redeemedAt: redemptionsByPatient.get(p.id) ?? null,
-      marketingConsent: consents.has(p.id),
     })),
     error: null,
   };
@@ -606,18 +562,6 @@ export async function markSent(campaignId: string, patientId: string): Promise<S
   }
   if (campaign.birthday_month != null && !normalizePhone(patient.phone)) {
     return { ok: false, error: "El paciente no tiene un teléfono válido para WhatsApp." };
-  }
-  if (campaign.birthday_month != null) {
-    const { data: consent, error: consentError } = await supabase
-      .from("birthday_whatsapp_consents")
-      .select("allowed")
-      .eq("clinic_id", profile.clinicId)
-      .eq("patient_id", patientId)
-      .maybeSingle();
-    if (consentError) return { ok: false, error: "No se pudo verificar el permiso de contacto." };
-    if (!consent?.allowed) {
-      return { ok: false, error: "Registra primero la autorización del paciente para recibir promociones por WhatsApp." };
-    }
   }
 
   // Upsert idempotente: si dos pestañas marcan el mismo paciente casi a la
@@ -699,7 +643,6 @@ export async function markRedeemed(campaignId: string, patientId: string): Promi
   revalidateCampaignPages(campaignId, true);
   return { ok: true };
 }
-
 export async function unmarkRedeemed(campaignId: string, patientId: string): Promise<SendState> {
   const access = await requireCampaignRecordAccess(campaignId);
   if ("error" in access) return { ok: false, error: access.error };
@@ -723,61 +666,5 @@ export async function unmarkRedeemed(campaignId: string, patientId: string): Pro
   if (error) return { ok: false, error: error.message };
 
   revalidateCampaignPages(campaignId, true);
-  return { ok: true };
-}
-
-export async function setBirthdayMarketingConsent(
-  patientId: string,
-  allowed: boolean,
-): Promise<SendState> {
-  const access = await requireBirthdayAccess();
-  if ("error" in access) return { ok: false, error: access.error };
-  if (!new Set(["admin", "recepcionista"]).has(access.profile.role)) {
-    return { ok: false, error: "Solo el administrador o recepción puede registrar este permiso." };
-  }
-
-  const supabase = await createClient();
-  const { data: patient } = await supabase
-    .from("patients")
-    .select("id")
-    .eq("id", patientId)
-    .eq("clinic_id", access.profile.clinicId)
-    .maybeSingle();
-  if (!patient) return { ok: false, error: "Paciente no encontrado." };
-
-  if (allowed) {
-    const now = new Date().toISOString();
-    const { error } = await supabase.from("birthday_whatsapp_consents").upsert(
-      {
-        patient_id: patientId,
-        clinic_id: access.profile.clinicId,
-        allowed: true,
-        consented_at: now,
-        consented_by: access.profile.userId,
-        revoked_at: null,
-        revoked_by: null,
-        updated_at: now,
-        updated_by: access.profile.userId,
-      },
-      { onConflict: "patient_id" },
-    );
-    if (error) return { ok: false, error: "No se pudo guardar el permiso. Inténtalo de nuevo." };
-  } else {
-    const now = new Date().toISOString();
-    const { error } = await supabase
-      .from("birthday_whatsapp_consents")
-      .update({
-        allowed: false,
-        revoked_at: now,
-        revoked_by: access.profile.userId,
-        updated_at: now,
-        updated_by: access.profile.userId,
-      })
-      .eq("clinic_id", access.profile.clinicId)
-      .eq("patient_id", patientId);
-    if (error) return { ok: false, error: "No se pudo actualizar el permiso. Inténtalo de nuevo." };
-  }
-
-  revalidatePath("/cumpleanos");
   return { ok: true };
 }

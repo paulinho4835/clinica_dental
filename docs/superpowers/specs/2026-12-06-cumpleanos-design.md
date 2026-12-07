@@ -15,12 +15,15 @@ con un add-on independiente llamado **Cumpleaños**.
   nombre, menú y acceso existentes.
 - El mensaje reutilizable vive por clínica. Cada lista mensual guarda una copia
   del mensaje para que cambios posteriores no alteren contactos ya preparados.
-- WhatsApp no se envía automáticamente. El usuario abre el chat, confirma el
-  envío en WhatsApp y luego registra el estado en Dentia.
-- Un contacto solo se habilita si tiene teléfono válido y autorización expresa
-  registrada para promociones por WhatsApp. Admin o recepción puede registrar
-  o retirar ese permiso; el envío también lo vuelve a verificar en servidor y
-  en RLS.
+- WhatsApp no se envía automáticamente. Se pueden seleccionar pacientes uno
+  por uno o todos los pendientes con teléfono válido; el usuario abre cada chat,
+  confirma el envío en WhatsApp y luego registra el estado en Dentia.
+- Cumpleaños no solicita ni registra permisos individuales dentro del módulo.
+  Los registros de permisos capturados antes del cambio se conservan como
+  historial, pero dejan de usarse para filtrar contactos.
+- El texto abierto en WhatsApp incluye la identificación de Dentia y una forma
+  de rechazar futuras promociones, según el artículo 57 del
+  [D.S. 1793](https://www.lexivox.org/norms/BO-RE-DSN1793.html).
 - La lista conserva el progreso de enviado y descuento canjeado por paciente y
   periodo.
 
@@ -30,8 +33,8 @@ con un add-on independiente llamado **Cumpleaños**.
 `(clinic_id, birth_month)`. El conteo y la lista mensual filtran en Postgres, de
 modo que la página descarga solo los cumpleaños del mes seleccionado y no
 recorre toda la tabla de pacientes en Vercel. El tráfico restante depende del
-número de cumpleaños del mes, sus teléfonos, sus permisos y el progreso de esa
-lista. No se hacen lecturas periódicas ni se escriben logs de envío a Vercel.
+número de cumpleaños del mes, sus teléfonos y el progreso de esa lista. No se
+hacen lecturas periódicas ni se escriben logs de envío a Vercel.
 
 ## Datos y acceso
 
@@ -39,17 +42,18 @@ lista. No se hacen lecturas periódicas ni se escriben logs de envío a Vercel.
   una lista mensual única.
 - `campaign_redemptions`: almacena el canje del descuento, ligado a un envío.
 - `birthday_campaign_settings`: guarda el mensaje reutilizable por clínica.
-- `birthday_whatsapp_consents`: mantiene el estado y las marcas de tiempo de
-  autorización/revocación por paciente.
+- `birthday_whatsapp_consents`: conserva registros históricos previos; la
+  Data API ya no permite leerlos ni modificarlos y el módulo no los consulta.
 - RLS aísla clínica, rol y pertenencia del paciente. La política de envíos exige
-  clínica correcta, mes correcto y autorización vigente en cumpleaños.
+  clínica correcta y, en cumpleaños, mes correcto y teléfono registrado.
 - `clinics.features.cumpleanos` es opt-in y solo Superadmin puede modificarlo.
 
 ## Rutas
 
 - `/cumpleanos`: selector de mes/año, conteos, editor del mensaje global
   y acceso a la lista mensual.
-- `/cumpleanos/[id]`: detalle mensual con permiso, WhatsApp, envío y canje.
+- `/cumpleanos/[id]`: detalle mensual con selección individual o total,
+  WhatsApp manual, envío y canje.
 - `/campanas/cumpleanos`: redirección de compatibilidad a `/cumpleanos`.
 - `/campanas/[id]`: detalle de campañas generales.
 - `/campanas`: sigue siendo el módulo independiente de campañas generales.

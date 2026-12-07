@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, Cake, CheckCircle2, MessageCircle, UsersRound } from "lucide-react";
+import { ArrowRight, Cake, MessageCircle, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { FieldLabel, fieldInputClass } from "@/components/ui/Field";
 import { toast } from "@/lib/toast";
 import {
   BIRTHDAY_MONTH_NAMES,
+  BIRTHDAY_MESSAGE_FOOTER,
   DEFAULT_BIRTHDAY_MESSAGE,
 } from "@/lib/birthday-campaign";
 import {
@@ -123,7 +124,7 @@ export function BirthdayCampaignSetup({
             {overview.error}
           </p>
         ) : (
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <div className="flex items-center gap-3 rounded-md bg-slate-50 px-3 py-3">
               <UsersRound className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
               <p className="text-sm text-slate-600">
@@ -136,13 +137,6 @@ export function BirthdayCampaignSetup({
               <p className="text-sm text-slate-600">
                 <strong className="text-slate-800">{overview.withWhatsApp}</strong>{" "}
                 {overview.withWhatsApp === 1 ? "contacto" : "contactos"} con teléfono válido para WhatsApp
-              </p>
-            </div>
-            <div className="flex items-center gap-3 rounded-md bg-slate-50 px-3 py-3">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-              <p className="text-sm text-slate-600">
-                <strong className="text-slate-800">{overview.eligibleCount}</strong>{" "}
-                con teléfono y autorización de contacto
               </p>
             </div>
           </div>
@@ -181,6 +175,9 @@ export function BirthdayCampaignSetup({
               maxLength={2000}
               readOnly={!canCreate}
             />
+            <p className="mt-2 text-xs text-slate-500">
+              El mensaje final incluye la firma de Dentia y la opción para dejar de recibir promociones: {BIRTHDAY_MESSAGE_FOOTER}
+            </p>
           </label>
 
           {templateError && (
@@ -196,7 +193,7 @@ export function BirthdayCampaignSetup({
 
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-slate-500">
-              Solo se habilitarán contactos con permiso registrado. WhatsApp se abrirá uno por uno; Dentia no envía mensajes automáticamente.
+              Puedes elegir a quién escribirle. Dentia abre los chats por separado y añade al mensaje la forma de dejar de recibir promociones.
             </p>
             {canCreate && (
               <div className="flex shrink-0 flex-col gap-2 sm:flex-row">

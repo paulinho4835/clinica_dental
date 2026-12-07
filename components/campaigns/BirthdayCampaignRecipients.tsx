@@ -3,19 +3,17 @@
 import { useMemo, useState } from "react";
 import { Check, ExternalLink, PhoneOff, Undo2, UsersRound } from "lucide-react";
 import { buildCampaignWaLink } from "@/lib/campaign-message";
-import { BIRTHDAY_MONTH_NAMES } from "@/lib/birthday-campaign";
+import { BIRTHDAY_MONTH_NAMES, withBirthdayMessageFooter } from "@/lib/birthday-campaign";
 import { normalizePhone } from "@/lib/phone-utils";
 import {
   markRedeemed,
   markSent,
-  setBirthdayMarketingConsent,
   unmarkRedeemed,
   unmarkSent,
   type CampaignPatientRow,
 } from "@/app/(dashboard)/campanas/actions";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { confirm } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 
 function birthdayLabel(dob: string | null): string {
@@ -30,21 +28,16 @@ export function BirthdayCampaignRecipients({
   campaignId,
   message,
   patients,
-  canManageConsent,
 }: {
   campaignId: string;
   message: string;
   patients: CampaignPatientRow[];
-  canManageConsent: boolean;
 }) {
   const [sentAtById, setSentAtById] = useState<Map<string, string | null>>(
     () => new Map(patients.map((patient) => [patient.id, patient.sentAt] as const)),
   );
   const [redeemedAtById, setRedeemedAtById] = useState<Map<string, string | null>>(
     () => new Map(patients.map((patient) => [patient.id, patient.redeemedAt] as const)),
-  );
-  const [consentById, setConsentById] = useState<Map<string, boolean>>(
-    () => new Map(patients.map((patient) => [patient.id, patient.marketingConsent] as const)),
   );
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [openedIds, setOpenedIds] = useState<Set<string>>(() => new Set());
@@ -58,8 +51,7 @@ export function BirthdayCampaignRecipients({
     () => patients.filter((patient) => !normalizePhone(patient.phone)),
     [patients],
   );
-  const eligiblePatients = withWhatsApp.filter((patient) => consentById.get(patient.id));
-  const pendingPatients = eligiblePatients.filter((patient) => !sentAtById.get(patient.id));
+  const pendingPatients = withWhatsApp.filter((patient) => !sentAtById.get(patient.id));
   const selectedCount = pendingPatients.filter((patient) => selectedIds.has(patient.id)).length;
   const allSelected = pendingPatients.length > 0 && selectedCount === pendingPatients.length;
   const sentCount = withWhatsApp.filter((patient) => sentAtById.get(patient.id)).length;
@@ -145,34 +137,6 @@ export function BirthdayCampaignRecipients({
     toast("Se quitó la marca de canje.", "info");
   }
 
-  async function handleConsent(patient: CampaignPatientRow) {
-    const allowed = !consentById.get(patient.id);
-    const ok = await confirm({
-      title: allowed ? "Registrar autorización" : "Retirar autorización",
-      message: allowed
-        ? `Confirma únicamente si ${patient.fullName} autorizó expresamente recibir promociones por WhatsApp. Este permiso habilitará el contacto de cumpleaños.`
-        : `¿Retirar el permiso de promociones por WhatsApp de ${patient.fullName}? Se bloquearán nuevos contactos desde Cumpleaños.`,
-      confirmText: allowed ? "Sí, tiene autorización" : "Sí, retirar permiso",
-      tone: allowed ? "default" : "danger",
-    });
-    if (!ok) return;
-
-    setPendingId(patient.id);
-    const result = await setBirthdayMarketingConsent(patient.id, allowed);
-    setPendingId(null);
-    if (!result.ok) {
-      toast(result.error, "error");
-      return;
-    }
-    setConsentById((previous) => new Map(previous).set(patient.id, allowed));
-    setSelectedIds((previous) => {
-      const next = new Set(previous);
-      next.delete(patient.id);
-      return next;
-    });
-    toast(allowed ? "Autorización registrada." : "Autorización retirada.", allowed ? "success" : "info");
-  }
-
   if (patients.length === 0) {
     return (
       <div className="rounded-lg bg-white shadow-sm ring-1 ring-slate-200">
@@ -189,9 +153,9 @@ export function BirthdayCampaignRecipients({
     <div className="space-y-5">
       <section className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600 ring-1 ring-slate-200">
         <p className="font-medium text-slate-700">Mensaje de cumpleaños</p>
-        <p className="mt-1 whitespace-pre-wrap">{message}</p>
+        <p className="mt-1 whitespace-pre-wrap">{withBirthdayMessageFooter(message)}</p>
         <p className="mt-3 text-xs text-slate-500">
-          Solo contacta a pacientes con autorización registrada. WhatsApp abre cada chat con el mensaje listo; envíalo allí y luego registra el envío en esta lista.
+          Selecciona a todos o solo a algunos. WhatsApp abre cada chat por separado; tú decides si envías el mensaje y luego marcas el envío en esta lista.
         </p>
       </section>
 
@@ -200,7 +164,7 @@ export function BirthdayCampaignRecipients({
           <div>
             <h2 className="font-semibold text-slate-800">Cumpleañeros</h2>
             <p className="text-xs text-slate-500">
-              {sentCount} de {withWhatsApp.length} mensajes enviados · {eligiblePatients.length} con autorización · {redeemedCount} descuento{redeemedCount === 1 ? "" : "s"} canjeado{redeemedCount === 1 ? "" : "s"} · {selectedCount} seleccionado{selectedCount === 1 ? "" : "s"}
+              {sentCount} de {withWhatsApp.length} mensajes enviados · {redeemedCount} descuento{redeemedCount === 1 ? "" : "s"} canjeado{redeemedCount === 1 ? "" : "s"} · {selectedCount} seleccionado{selectedCount === 1 ? "" : "s"}
             </p>
           </div>
           <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-slate-600">
@@ -212,7 +176,7 @@ export function BirthdayCampaignRecipients({
               className="h-4 w-4 rounded border-slate-300 text-clinic focus:ring-clinic"
               aria-label="Seleccionar todos los cumpleaños pendientes"
             />
-            Seleccionar autorizados pendientes
+            Seleccionar todos pendientes
           </label>
         </div>
 
@@ -220,9 +184,12 @@ export function BirthdayCampaignRecipients({
           {patients.map((patient) => {
             const sentAt = sentAtById.get(patient.id);
             const redeemedAt = redeemedAtById.get(patient.id);
-            const hasConsent = consentById.get(patient.id) === true;
-            const waLink = hasConsent ? buildCampaignWaLink(patient.phone, message, patient.fullName) : null;
-            const selected = selectedIds.has(patient.id) && !sentAt && hasConsent;
+            const waLink = buildCampaignWaLink(
+              patient.phone,
+              withBirthdayMessageFooter(message),
+              patient.fullName,
+            );
+            const selected = selectedIds.has(patient.id) && !sentAt;
             const pending = pendingId === patient.id;
 
             return (
@@ -246,17 +213,6 @@ export function BirthdayCampaignRecipients({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 pl-7 sm:pl-0">
-                  {canManageConsent && (
-                    <Button
-                      variant={hasConsent ? "ghost" : "secondary"}
-                      size="sm"
-                      onClick={() => handleConsent(patient)}
-                      disabled={pending}
-                      aria-label={`${hasConsent ? "Retirar" : "Registrar"} autorización de WhatsApp para ${patient.fullName}`}
-                    >
-                      {hasConsent ? "Retirar permiso" : "Registrar permiso"}
-                    </Button>
-                  )}
                   {sentAt ? (
                     <>
                       <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700">
@@ -327,11 +283,7 @@ export function BirthdayCampaignRecipients({
                     </>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-                      {hasConsent ? (
-                        <><PhoneOff className="h-3.5 w-3.5" aria-hidden="true" /> Teléfono no válido para WhatsApp</>
-                      ) : (
-                        "Pendiente de autorización para recibir promociones"
-                      )}
+                      <PhoneOff className="h-3.5 w-3.5" aria-hidden="true" /> Teléfono no válido para WhatsApp
                     </span>
                   )}
                 </div>
