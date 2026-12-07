@@ -18,7 +18,7 @@ const NAV_SECTIONS: { label: string | null; keys: FeatureKey[] }[] = [
     keys: ["agenda", "pacientes", "mis_trabajos", "tratamientos", "disponibilidad", "inventario"],
   },
   { label: "Finanzas", keys: ["caja", "cuentas", "pagos"] },
-  { label: "Comunicación", keys: ["calificaciones", "wa_masivo", "campanas"] },
+  { label: "Comunicación", keys: ["calificaciones", "wa_masivo", "campanas", "cumpleanos"] },
   { label: "Administración", keys: ["auditoria", "ajustes"] },
 ];
 

@@ -20,6 +20,7 @@ import {
   Star,
   Layers,
   Megaphone,
+  Cake,
   CalendarClock,
   type LucideIcon,
 } from "lucide-react";
@@ -47,6 +48,7 @@ const ICONS: Record<string, LucideIcon> = {
   "/wa-masivo": MessageSquareDashed,
   "/tratamientos": Layers,
   "/campanas": Megaphone,
+  "/cumpleanos": Cake,
   "/disponibilidad": CalendarClock,
 };
 

@@ -28,9 +28,9 @@ export function isReceptionistLike(role: Role | undefined): boolean {
 
 // Módulos del menú lateral visibles por rol.
 const NAV_WHITELIST: Record<Role, FeatureKey[]> = {
-  admin:              ["inicio", "agenda", "pacientes", "mis_trabajos", "tratamientos", "inventario", "caja", "cuentas", "pagos", "ajustes", "auditoria", "calificaciones", "wa_masivo", "campanas", "disponibilidad"],
-  recepcionista:      ["inicio", "agenda", "pacientes", "mis_trabajos", "wa_masivo", "campanas", "disponibilidad"],
-  colega:             ["inicio", "agenda", "pacientes", "mis_trabajos", "calificaciones", "wa_masivo", "campanas", "ajustes"],
+  admin:              ["inicio", "agenda", "pacientes", "mis_trabajos", "tratamientos", "inventario", "caja", "cuentas", "pagos", "ajustes", "auditoria", "calificaciones", "wa_masivo", "campanas", "cumpleanos", "disponibilidad"],
+  recepcionista:      ["inicio", "agenda", "pacientes", "mis_trabajos", "wa_masivo", "campanas", "cumpleanos", "disponibilidad"],
+  colega:             ["inicio", "agenda", "pacientes", "mis_trabajos", "calificaciones", "wa_masivo", "campanas", "cumpleanos", "ajustes"],
   odontologo_general: ["inicio", "agenda", "pacientes", "mis_trabajos", "calificaciones", "ajustes"],
   especialista:       ["inicio", "agenda", "pacientes", "mis_trabajos", "calificaciones", "ajustes"],
   asistente:          ["inicio", "agenda", "pacientes", "inventario"],

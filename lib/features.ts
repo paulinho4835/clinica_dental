@@ -27,6 +27,7 @@ export type FeatureKey =
   | "fotos_contador"
   | "wa_masivo"
   | "campanas"
+  | "cumpleanos"
   | "aviso_doctores"
   | "disponibilidad"
   | "agente_ia"
@@ -79,6 +80,8 @@ export const FEATURES: FeatureMeta[] = [
   // Addon: campañas/promociones enviadas manualmente por WhatsApp (wa.me), sin
   // depender de Baileys. Independiente de wa_masivo: no enciende Baileys.
   { key: "campanas", label: "Campañas de WhatsApp", href: "/campanas", optIn: true },
+  // Addon separado y opt-in: felicitaciones/promoción de cumpleaños vía WhatsApp manual.
+  { key: "cumpleanos", label: "Cumpleaños", href: "/cumpleanos", optIn: true },
   // Addon: aviso manual de agenda al doctor por WhatsApp Web (wa.me). La recepción
   // abre el chat del doctor con el resumen de sus citas del día ya prellenado.
   { key: "aviso_doctores", label: "Aviso de agenda a doctores", href: "/agenda", optIn: true },
@@ -130,6 +133,7 @@ export const FEATURES: FeatureMeta[] = [
 // en ClinicList).
 export const ADDON_GROUPS: { label: string; keys: FeatureKey[] }[] = [
   { label: "💬 Comunicación", keys: ["whatsapp_manual", "wa_masivo", "campanas", "aviso_doctores", "recordatorios"] },
+  { label: "🎂 Fidelización", keys: ["cumpleanos"] },
   { label: "🤖 Agente de IA", keys: ["agente_ia", "agente_ia_t2", "agente_ia_t3", "agente_ia_info"] },
   { label: "🦷 Ficha clínica y documentos", keys: ["recetas", "recibos_pago", "consentimientos", "fotos", "fotos_contador", "periodontograma", "odontograma_pediatrico", "odontogram_dictado_voz", "preguntas_registro"] },
   { label: "⚙️ Administración", keys: ["inicio", "pagos", "bloqueo_horario", "perfil", "disponibilidad", "calificaciones", "google_calendar", "cobro_qr"] },
