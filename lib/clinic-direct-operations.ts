@@ -22,7 +22,6 @@ export type PatientPaymentDirectInput = {
   collected_by_id?: string | null;
   received_at?: string | null;
   treatment_item_id: string;
-  apply_birthday_promo?: boolean;
 };
 
 export type DirectPlanItemRow = {
@@ -162,27 +161,9 @@ export async function submitPatientPayment(
     p_treatment_item_id: request.input.treatment_item_id,
     p_idempotency_key: request.idempotencyKey,
     p_request_hash: requestHash,
-    p_apply_birthday_promo: request.input.apply_birthday_promo ?? false,
+    p_apply_birthday_promo: false,
   });
-  if (error) {
-    const promoErrors: Record<string, string> = {
-      birthday_promo_not_enabled: "El módulo Cumpleaños está desactivado para esta clínica.",
-      birthday_promo_outside_birthday_month: "La promoción solo se puede aplicar durante el mes de cumpleaños registrado.",
-      birthday_promo_already_redeemed: "La promoción de este año ya fue aplicada a otra limpieza.",
-      birthday_promo_requires_cleaning: "La promoción solo aplica a una limpieza dental.",
-      birthday_promo_treatment_has_payments: "No se puede aplicar: esta limpieza ya tiene pagos registrados.",
-      birthday_promo_treatment_invoiced: "No se puede aplicar: esta limpieza ya está incluida en una factura.",
-      birthday_promo_treatment_unavailable: "La promoción solo aplica antes de marcar la limpieza como realizada.",
-      birthday_promo_invalid_price: "El precio de la limpieza no permite calcular el descuento.",
-      birthday_promo_disabled: "El administrador dejó la promoción de cumpleaños desactivada.",
-      birthday_promo_discount_exceeds_price: "El descuento debe ser menor que el precio de la limpieza.",
-      birthday_promo_payment_exceeds_balance: "El monto del pago supera el saldo de la limpieza con promoción.",
-      birthday_promo_configuration_invalid: "La configuración del descuento no es válida. Contacta al administrador.",
-    };
-    const promoMessage = promoErrors[error.message];
-    if (promoMessage) throw new ClinicOperationError(promoMessage, 400);
-    operationError(error);
-  }
+  if (error) operationError(error);
   return validateId(data, "paymentId");
 }
 

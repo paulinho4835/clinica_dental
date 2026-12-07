@@ -116,7 +116,41 @@ export async function addPlanWork(
   if (!parsed.success)
     return { error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
 
+  const applyBirthdayPromo = formData.get("apply_birthday_promo") === "true";
+  if (applyBirthdayPromo && !can(profile.role, "billing:write")) {
+    return { error: "No tienes permiso para aplicar descuentos." };
+  }
+
   const supabase = await createClient();
+
+  if (applyBirthdayPromo) {
+    const { data, error } = await supabase.rpc("add_treatment_with_birthday_promo_atomic", {
+      p_patient_id: parsed.data.patient_id,
+      p_description: parsed.data.description,
+      p_price: parsed.data.price,
+      p_doctor_id: parsed.data.doctor_id ?? null,
+      p_procedure_id: parsed.data.procedure_id ?? null,
+    });
+
+    if (error) {
+      const promoErrors: Record<string, string> = {
+        birthday_promo_not_enabled: "El módulo Cumpleaños está desactivado para esta clínica.",
+        birthday_promo_outside_birthday_month: "La promoción solo se puede aplicar durante el mes de cumpleaños registrado.",
+        birthday_promo_already_redeemed: "La promoción de este año ya fue aplicada a este paciente.",
+        birthday_promo_requires_cleaning: "La promoción solo aplica a una limpieza dental.",
+        birthday_promo_disabled: "El administrador dejó la promoción de cumpleaños desactivada.",
+        birthday_promo_discount_exceeds_price: "El descuento debe ser menor que el precio del trabajo.",
+        birthday_promo_configuration_invalid: "La configuración del descuento no es válida. Contacta al administrador.",
+        birthday_promo_work_invalid: "Revisa el nombre y el precio del trabajo.",
+        birthday_promo_must_apply_when_adding_work: "Aplica la promoción desde el formulario de trabajo.",
+      };
+      return { error: promoErrors[error.message] ?? "No se pudo agregar el trabajo con la promoción." };
+    }
+
+    const result = data as { discountAmount?: number } | null;
+    revalidatePath(`/pacientes/${parsed.data.patient_id}`);
+    return { ok: true, discountAmount: Number(result?.discountAmount ?? 0) };
+  }
 
   // Plan más reciente del paciente, o crea uno.
   let planId: string | undefined;

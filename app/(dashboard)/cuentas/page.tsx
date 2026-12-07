@@ -9,14 +9,12 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Users } from "lucide-react";
 import {
   PatientHistoryPanel,
-  type BirthdayPromoOffer,
   type PaymentRow,
   type WorkDebtRow,
 } from "@/components/history/PatientHistoryPanel";
 import { fetchPatientPlanItems, type PlanItemRow } from "@/lib/treatments/planItems";
 import { calculateTreatmentTotal } from "@/lib/patientAccount";
-import { getClinicCurrency, getClinicFeatures } from "@/lib/superadmin";
-import { currentBirthdayPeriod, type BirthdayDiscountMode } from "@/lib/birthday-campaign";
+import { getClinicCurrency } from "@/lib/superadmin";
 import { applyPatientSearch } from "@/lib/patientSearchTerms";
 import { money, boliviaDateISO, fmtIsoDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -47,10 +45,9 @@ export default async function CuentasPacientesPage({
   const showDebtors = f === "saldo" && !q.trim();
 
   const supabase = await createClient();
-  const [profile, currency, features] = await Promise.all([
+  const [profile, currency] = await Promise.all([
     getProfile(),
     getClinicCurrency(),
-    getClinicFeatures(),
   ]);
   const canBilling = can(profile?.role, "billing:write");
   // Editar/eliminar pagos: acciones sensibles reservadas a administradores.
@@ -94,7 +91,6 @@ export default async function CuentasPacientesPage({
   let paymentRows: PaymentRow[] = [];
   let workRows: WorkDebtRow[] = [];
   let planItems: PlanItemRow[] = [];
-  let birthdayPromoOffer: BirthdayPromoOffer | undefined;
   let totalQuoted = 0;
   let totalPaid = 0;
 
@@ -135,41 +131,12 @@ export default async function CuentasPacientesPage({
   if (selectedId) {
     const { data: pat } = await supabase
       .from("patients")
-      .select("id, full_name, clinic_id, dob")
+      .select("id, full_name")
       .eq("id", selectedId)
       .single();
 
     if (pat) {
       selectedPatient = pat as { id: string; full_name: string };
-
-      const birthdayPeriod = currentBirthdayPeriod();
-      const isBirthdayMonth = Boolean(
-        features.cumpleanos && pat.dob &&
-        Number(String(pat.dob).slice(5, 7)) === birthdayPeriod.month,
-      );
-      if (canBilling && isBirthdayMonth) {
-        const [{ data: settings }, { data: redeemed }] = await Promise.all([
-          supabase
-            .from("birthday_campaign_settings")
-            .select("discount_mode, discount_value")
-            .eq("clinic_id", pat.clinic_id)
-            .maybeSingle(),
-          supabase
-            .from("birthday_promo_redemptions")
-            .select("id")
-            .eq("clinic_id", pat.clinic_id)
-            .eq("patient_id", selectedId)
-            .eq("birthday_year", birthdayPeriod.year)
-            .maybeSingle(),
-        ]);
-        const value = Number(settings?.discount_value ?? 10);
-        if (!redeemed && value > 0) {
-          birthdayPromoOffer = {
-            mode: (settings?.discount_mode as BirthdayDiscountMode | undefined) ?? "percent",
-            value,
-          };
-        }
-      }
 
       const [{ data: payments }, { data: works }, items] = await Promise.all([
         supabase
@@ -398,7 +365,6 @@ export default async function CuentasPacientesPage({
                 totalQuoted={totalQuoted}
                 totalPaid={totalPaid}
                 currency={currency}
-                birthdayPromoOffer={birthdayPromoOffer}
               />
             </div>
           )}

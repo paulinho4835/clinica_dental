@@ -16,7 +16,6 @@ import { confirm } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import { money } from "@/lib/format";
 import type { PlanItemRow } from "@/lib/treatments/planItems";
-import type { BirthdayDiscountMode } from "@/lib/birthday-campaign";
 import { submitPatientPayment } from "@/lib/clinic-direct-operations";
 import { BankQrCheckout, useBankQrAvailable, type PaidQr } from "@/app/(dashboard)/cobro-qr/BankQrCheckout";
 
@@ -49,7 +48,6 @@ export type ApptRow = {
 };
 
 type Recepcionista = { id: string; full_name: string };
-export type BirthdayPromoOffer = { mode: BirthdayDiscountMode; value: number };
 
 const PAY_GRID = "grid grid-cols-[10rem_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_6rem_7rem] items-center gap-x-3";
 
@@ -182,7 +180,6 @@ export function PatientHistoryPanel({
   totalQuoted,
   totalPaid,
   currency,
-  birthdayPromoOffer,
 }: {
   patientId: string;
   canBilling: boolean;
@@ -197,7 +194,6 @@ export function PatientHistoryPanel({
   totalQuoted: number;
   totalPaid: number;
   currency: string;
-  birthdayPromoOffer?: BirthdayPromoOffer;
 }) {
   const saldo = totalQuoted - totalPaid;
   const [methodFilter, setMethodFilter] = useState<string>("");
@@ -306,7 +302,6 @@ export function PatientHistoryPanel({
             recepcionistas={recepcionistas}
             planItems={planItems}
             currency={currency}
-            birthdayPromoOffer={birthdayPromoOffer}
           />
         )}
         <div className="mt-2 overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-slate-200">
@@ -631,7 +626,6 @@ function PaymentForm({
   recepcionistas,
   planItems,
   currency,
-  birthdayPromoOffer,
 }: {
   patientId: string;
   doctors: Dentist[];
@@ -640,7 +634,6 @@ function PaymentForm({
   // padre — evita un segundo fetch al mismo endpoint que usa /pagos.
   planItems: PlanItemRow[];
   currency: string;
-  birthdayPromoOffer?: BirthdayPromoOffer;
 }) {
   const [pending, startSubmission] = useTransition();
   const [error, setError] = useState("");
@@ -650,12 +643,10 @@ function PaymentForm({
   const router = useRouter();
 
   const [amount, setAmount] = useState("");
-  const [amountManuallyEdited, setAmountManuallyEdited] = useState(false);
   const [pct, setPct] = useState("");
   const [doctorId, setDoctorId] = useState("");
   const [collectedById, setCollectedById] = useState("");
   const [itemId, setItemId] = useState("");
-  const [applyBirthdayPromo, setApplyBirthdayPromo] = useState(false);
   // Bloqueado = el tratamiento elegido ya tiene doctor asignado; no se puede
   // dejar el pago "Sin asignar" y perder la comisión (bug real: pago aplicado
   // a un tratamiento con doctor conocido pero sin doctor_id -> no aparecía en
@@ -667,20 +658,6 @@ function PaymentForm({
   // Este formulario no registra laboratorio. Si se olvido, se agrega luego
   // editando este pago; preview no descuenta lab automaticamente.
   const commission = Math.round(amountN * pctN) / 100;
-  const selectedItem = planItems.find((item) => item.id === itemId);
-  const isCleaning = selectedItem?.name.toLocaleLowerCase().includes("limpieza") ?? false;
-  const configuredDiscount = birthdayPromoOffer
-    ? birthdayPromoOffer.mode === "percent"
-      ? Math.round((Number(selectedItem?.price ?? 0) * birthdayPromoOffer.value) / 100 * 100) / 100
-      : birthdayPromoOffer.value
-    : 0;
-  const promoBalance = selectedItem ? Math.max(0, selectedItem.price - configuredDiscount) : 0;
-  const canApplyBirthdayPromo = Boolean(
-    birthdayPromoOffer && birthdayPromoOffer.value > 0 && isCleaning && selectedItem &&
-    selectedItem.status !== "done" && selectedItem.status !== "cancelled" &&
-    selectedItem.paidAmount === 0 && configuredDiscount > 0 && configuredDiscount < selectedItem.price,
-  );
-
   const hasRecepcionistas = recepcionistas && recepcionistas.length > 0;
 
   // Fecha de hoy en formato YYYY-MM-DD para el default del input date
@@ -695,12 +672,10 @@ function PaymentForm({
   function resetForm() {
     formRef.current?.reset();
     setAmount("");
-    setAmountManuallyEdited(false);
     setPct("");
     setDoctorId("");
     setCollectedById("");
     setItemId("");
-    setApplyBirthdayPromo(false);
     setLockedDoctor(false);
     setQrCheckout(null);
   }
@@ -724,7 +699,6 @@ function PaymentForm({
           collected_by_id: collectedById || null,
           received_at: String(formData.get("received_at") ?? "") || null,
           treatment_item_id: itemId,
-          apply_birthday_promo: applyBirthdayPromo,
         },
       });
       idempotencyKeyRef.current = null;
@@ -740,10 +714,6 @@ function PaymentForm({
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     setError("");
-    if (applyBirthdayPromo && amountN > promoBalance) {
-      setError(`El pago supera el saldo con promoción (${money(promoBalance, currency)}). Ajusta el monto antes de continuar.`);
-      return;
-    }
     if (String(formData.get("method")) === "qr" && bankQr && amountN > 0) {
       setQrCheckout(formData);
       return;
@@ -773,7 +743,7 @@ function PaymentForm({
             </p>
             <TreatmentProgressBar
               paid={qrItem.paidAmount}
-              total={applyBirthdayPromo && canApplyBirthdayPromo ? promoBalance : qrItem.price}
+              total={qrItem.price}
               size="md"
               currency={currency}
             />
@@ -810,8 +780,7 @@ function PaymentForm({
             required
             placeholder="0.00"
             value={amount}
-            max={applyBirthdayPromo ? promoBalance : undefined}
-            onChange={(e) => { setAmount(e.target.value); setAmountManuallyEdited(true); }}
+            onChange={(e) => setAmount(e.target.value)}
             className="w-28 rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-clinic focus:outline-none focus:ring-1 focus:ring-clinic"
           />
         </label>
@@ -900,12 +869,10 @@ function PaymentForm({
               onChange={(e) => {
                 const id = e.target.value;
                 setItemId(id);
-                setApplyBirthdayPromo(false);
                 const item = planItems.find((p) => p.id === id);
                 if (item) {
                   const restante = Math.max(0, item.price - item.paidAmount);
                   setAmount(restante > 0 ? String(restante) : "");
-                  setAmountManuallyEdited(false);
                   if (noteRef.current && !noteRef.current.value) noteRef.current.value = item.name;
                   if (item.doctorId) {
                     setDoctorId(item.doctorId);
@@ -937,33 +904,6 @@ function PaymentForm({
           )}
         </label>
 
-        {canApplyBirthdayPromo && selectedItem && birthdayPromoOffer && (
-          <div className="w-full rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 sm:basis-full">
-            <label className="flex cursor-pointer items-start gap-2 text-sm text-amber-950">
-              <input
-                type="checkbox"
-                checked={applyBirthdayPromo}
-                onChange={(event) => {
-                  const checked = event.target.checked;
-                  setApplyBirthdayPromo(checked);
-                  setError("");
-                  if (!amountManuallyEdited) {
-                    const regularBalance = Math.max(0, selectedItem.price - selectedItem.paidAmount);
-                    setAmount(String(checked ? promoBalance : regularBalance));
-                  }
-                }}
-                className="mt-0.5 h-4 w-4 rounded border-amber-400 text-clinic focus:ring-clinic"
-              />
-              <span>
-                <span className="block font-medium">Aplicar promoción de cumpleaños · −{money(configuredDiscount, currency)}</span>
-                <span className="mt-0.5 block text-xs text-amber-800">
-                  Precio de limpieza: {money(selectedItem.price, currency)} · total con promoción: {money(promoBalance, currency)}. Se registrará junto con este pago.
-                </span>
-              </span>
-            </label>
-          </div>
-        )}
-
         <label className="flex-1 text-xs">
           <span className="mb-1 block text-slate-500">Concepto del pago</span>
           <input
@@ -989,7 +929,7 @@ function PaymentForm({
           disabled={pending || planItems.length === 0 || !itemId || (hasRecepcionistas && !collectedById)}
           className="rounded-md bg-clinic px-4 py-2 text-sm font-medium text-white hover:bg-clinic-fg disabled:opacity-50"
         >
-          {pending ? "…" : applyBirthdayPromo ? "Registrar pago y promoción" : "Registrar pago"}
+          {pending ? "…" : "Registrar pago"}
         </button>
         <button
           type="button"

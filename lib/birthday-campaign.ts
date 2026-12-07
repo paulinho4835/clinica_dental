@@ -17,6 +17,7 @@ export const DEFAULT_BIRTHDAY_MESSAGE =
   "¡Feliz cumpleaños, {nombre}! 🎉 {descuento}. Solo muestra este mensaje cuando vengas a Dentia Clínica Dental. ¡Te esperamos!";
 
 export type BirthdayDiscountMode = "percent" | "amount";
+export type BirthdayPromoOffer = { mode: BirthdayDiscountMode; value: number };
 
 export function birthdayDiscountLabel(
   mode: BirthdayDiscountMode,

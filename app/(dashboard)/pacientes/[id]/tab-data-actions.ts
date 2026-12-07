@@ -15,6 +15,7 @@ import { normalizeFeatures, fotosEnabled as fotosFeatureEnabled, photoQuota } fr
 import { isR2Configured, presignDownload } from "@/lib/r2";
 import { fetchPatientPlanItems } from "@/lib/treatments/planItems";
 import { calculateTreatmentTotal, summarizePatientAccount } from "@/lib/patientAccount";
+import { currentBirthdayPeriod, type BirthdayDiscountMode, type BirthdayPromoOffer } from "@/lib/birthday-campaign";
 import type { Work, Dentist } from "@/components/treatments/TreatmentPlanPanel";
 import type { ApptRow, WorkDebtRow } from "@/components/history/PatientHistoryPanel";
 import type { PrescriptionRow, Medication } from "@/app/(dashboard)/pacientes/prescription-actions";
@@ -27,7 +28,7 @@ async function loadPatientBase(patientId: string) {
   const supabase = await createClient();
   const { data: patient } = await supabase
     .from("patients")
-    .select("id, clinic_id, full_name")
+    .select("id, clinic_id, full_name, dob")
     .eq("id", patientId)
     .single();
   const profile = await getProfile();
@@ -138,6 +139,30 @@ export async function getTratamientoTabData(patientId: string) {
     promoRows = (promosResult.data ?? []) as typeof promoRows;
   }
 
+  let birthdayPromoOffer: BirthdayPromoOffer | undefined;
+  const birthdayPeriod = currentBirthdayPeriod();
+  const patientBirthMonth = patient.dob ? Number(String(patient.dob).slice(5, 7)) : 0;
+  const alreadyRedeemedThisYear = promoRows.some(
+    (promo) => promo.birthday_year === birthdayPeriod.year,
+  );
+  if (
+    canClinical && canBilling && features.cumpleanos &&
+    patientBirthMonth === birthdayPeriod.month && !alreadyRedeemedThisYear
+  ) {
+    const { data: settings } = await supabase
+      .from("birthday_campaign_settings")
+      .select("discount_mode, discount_value")
+      .eq("clinic_id", patient.clinic_id)
+      .maybeSingle();
+    const value = Number(settings?.discount_value ?? 10);
+    if (value > 0) {
+      birthdayPromoOffer = {
+        mode: (settings?.discount_mode as BirthdayDiscountMode | undefined) ?? "percent",
+        value,
+      };
+    }
+  }
+
   const paidByItem = new Map<string, number>();
   for (const payment of paymentRows) {
     if (!payment.treatment_item_id) continue;
@@ -196,6 +221,7 @@ export async function getTratamientoTabData(patientId: string) {
     catalog,
     recetasEnabled: features.recetas,
     currency,
+    birthdayPromoOffer,
     adHocWorkRows,
     apptRows,
     evolutionNotes: (evolutionNotes ?? []).map((n) => ({

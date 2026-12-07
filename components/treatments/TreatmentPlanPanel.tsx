@@ -14,6 +14,7 @@ import { money, fmtBoliviaDateTime } from "@/lib/format";
 import { confirm } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import { Cake } from "lucide-react";
+import type { BirthdayPromoOffer } from "@/lib/birthday-campaign";
 
 export type Dentist = { id: string; full_name: string };
 
@@ -48,6 +49,7 @@ export function TreatmentPlanPanel({
   catalog,
   recetasEnabled,
   currency,
+  birthdayPromoOffer,
   onWorkAdded,
 }: {
   patientId: string;
@@ -64,6 +66,7 @@ export function TreatmentPlanPanel({
   catalog: CatalogOption[];
   recetasEnabled?: boolean;
   currency: string;
+  birthdayPromoOffer?: BirthdayPromoOffer;
   /** Recarga los datos locales de la pestaña después de insertar un trabajo. */
   onWorkAdded?: () => void | Promise<void>;
 }) {
@@ -71,7 +74,7 @@ export function TreatmentPlanPanel({
 
   return (
     <div className="space-y-4">
-      {canWrite && <AddWorkForm patientId={patientId} dentists={dentists} catalog={catalog} onWorkAdded={onWorkAdded} />}
+      {canWrite && <AddWorkForm patientId={patientId} dentists={dentists} catalog={catalog} currency={currency} birthdayPromoOffer={birthdayPromoOffer} onWorkAdded={onWorkAdded} />}
 
       {recetasEnabled && (
         <div className="flex items-center justify-end">
@@ -322,11 +325,15 @@ function AddWorkForm({
   patientId,
   dentists,
   catalog,
+  currency,
+  birthdayPromoOffer,
   onWorkAdded,
 }: {
   patientId: string;
   dentists: Dentist[];
   catalog: CatalogOption[];
+  currency: string;
+  birthdayPromoOffer?: BirthdayPromoOffer;
   onWorkAdded?: () => void | Promise<void>;
 }) {
   const [state, formAction, pending] = useActionState(addPlanWork, initial);
@@ -336,15 +343,27 @@ function AddWorkForm({
   const [descVal, setDescVal] = useState("");
   const [priceVal, setPriceVal] = useState("");
   const [doctorId, setDoctorId] = useState("");
+  const [applyBirthdayPromo, setApplyBirthdayPromo] = useState(false);
   // procedure_id se setea cuando lo escrito coincide con un tratamiento del catálogo.
   const [procedureId, setProcedureId] = useState("");
 
   const listId = `catalog-${patientId}`;
+  const workPrice = Number(priceVal) || 0;
+  const isCleaning = descVal.toLocaleLowerCase().includes("limpieza");
+  const configuredDiscount = birthdayPromoOffer
+    ? birthdayPromoOffer.mode === "percent"
+      ? Math.round(workPrice * birthdayPromoOffer.value) / 100
+      : birthdayPromoOffer.value
+    : 0;
+  const canApplyBirthdayPromo = Boolean(
+    birthdayPromoOffer && isCleaning && configuredDiscount > 0 && configuredDiscount < workPrice,
+  );
 
   // Al cambiar la descripción: si coincide con un tratamiento del catálogo,
   // autollena el precio y guarda el vínculo; si no, lo trata como texto libre.
   function onDescChange(value: string) {
     setDescVal(value);
+    setApplyBirthdayPromo(false);
     const match = catalog.find(
       (c) => c.name.toLowerCase() === value.trim().toLowerCase(),
     );
@@ -362,6 +381,7 @@ function AddWorkForm({
       setDescVal("");
       setPriceVal("");
       setProcedureId("");
+      setApplyBirthdayPromo(false);
       void onWorkAdded?.();
       router.refresh();
     }
@@ -374,6 +394,7 @@ function AddWorkForm({
     >
       <input type="hidden" name="patient_id" value={patientId} />
       <input type="hidden" name="procedure_id" value={procedureId} />
+      <input type="hidden" name="apply_birthday_promo" value={applyBirthdayPromo ? "true" : "false"} />
       <label className="flex-1 text-xs" style={{ minWidth: "160px" }}>
         <span className="mb-1 block text-slate-500">Trabajo a realizar</span>
         <input
@@ -392,6 +413,27 @@ function AddWorkForm({
           ))}
         </datalist>
       </label>
+      {birthdayPromoOffer && isCleaning && (
+        <div className="w-full rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5">
+          <label className={`flex items-start gap-2 text-sm text-amber-950 ${canApplyBirthdayPromo ? "cursor-pointer" : "cursor-not-allowed opacity-75"}`}>
+            <input
+              type="checkbox"
+              checked={applyBirthdayPromo}
+              disabled={!canApplyBirthdayPromo}
+              onChange={(event) => setApplyBirthdayPromo(event.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-amber-400 text-clinic focus:ring-clinic"
+            />
+            <span>
+              <span className="flex items-center gap-1 font-medium"><Cake className="h-4 w-4" aria-hidden="true" /> Aplicar promoción de cumpleaños · −{money(configuredDiscount, currency)}</span>
+              <span className="mt-0.5 block text-xs text-amber-800">
+                {canApplyBirthdayPromo
+                  ? `Precio regular: ${money(workPrice, currency)} · precio con promoción: ${money(workPrice - configuredDiscount, currency)}. Se aplicará al agregar la limpieza.`
+                  : `El descuento configurado debe ser menor que el precio de la limpieza (${money(workPrice, currency)}).`}
+              </span>
+            </span>
+          </label>
+        </div>
+      )}
       <label className="text-xs">
         <span className="mb-1 block text-slate-500">Doctor</span>
         <select
@@ -407,7 +449,7 @@ function AddWorkForm({
         </select>
       </label>
       <label className="text-xs">
-        <span className="mb-1 block text-slate-500">Precio (Bs)</span>
+        <span className="mb-1 block text-slate-500">Precio ({currency})</span>
         <input
           name="price"
           type="number"
@@ -415,18 +457,30 @@ function AddWorkForm({
           min="0"
           required
           value={priceVal}
-          onChange={(e) => setPriceVal(e.target.value)}
+          onChange={(e) => {
+            setPriceVal(e.target.value);
+            const nextPrice = Number(e.target.value) || 0;
+            const nextDiscount = birthdayPromoOffer
+              ? birthdayPromoOffer.mode === "percent"
+                ? Math.round(nextPrice * birthdayPromoOffer.value) / 100
+                : birthdayPromoOffer.value
+              : 0;
+            if (nextDiscount <= 0 || nextDiscount >= nextPrice) setApplyBirthdayPromo(false);
+          }}
           placeholder="0.00"
           className="w-28 rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-clinic focus:outline-none focus:ring-1 focus:ring-clinic"
         />
       </label>
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || (applyBirthdayPromo && !canApplyBirthdayPromo)}
         className="rounded-md bg-clinic px-4 py-2 text-sm font-medium text-white hover:bg-clinic-fg disabled:opacity-50"
       >
-        {pending ? "…" : "Agregar"}
+        {pending ? "…" : applyBirthdayPromo ? "Agregar y aplicar promoción" : "Agregar"}
       </button>
+      {state.ok && state.discountAmount ? (
+        <p className="w-full text-sm text-amber-800">Promoción aplicada: {money(state.discountAmount, currency)} de descuento.</p>
+      ) : null}
       {state.error && <p className="w-full text-sm text-red-600">{state.error}</p>}
     </form>
   );
