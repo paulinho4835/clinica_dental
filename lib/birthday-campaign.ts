@@ -14,7 +14,42 @@ export const BIRTHDAY_MONTH_NAMES = [
 ] as const;
 
 export const DEFAULT_BIRTHDAY_MESSAGE =
-  "¡Feliz cumpleaños, {nombre}! 🎉 En tu mes de cumpleaños tienes un 10% de descuento en tu próxima limpieza dental. Solo muestra este mensaje cuando vengas a Dentia Clínica Dental. ¡Te esperamos!";
+  "¡Feliz cumpleaños, {nombre}! 🎉 {descuento}. Solo muestra este mensaje cuando vengas a Dentia Clínica Dental. ¡Te esperamos!";
+
+export type BirthdayDiscountMode = "percent" | "amount";
+
+export function birthdayDiscountLabel(
+  mode: BirthdayDiscountMode,
+  value: number,
+  currency: string,
+): string {
+  if (!Number.isFinite(value) || value <= 0) return "un beneficio especial";
+  if (mode === "percent") return `${value}% de descuento`;
+  const amount = new Intl.NumberFormat("es-BO", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+  return `${currency} ${amount} de descuento`;
+}
+
+export function resolveBirthdayDiscountMessage(
+  message: string,
+  mode: BirthdayDiscountMode,
+  value: number,
+  currency: string,
+): string {
+  const phrase = value > 0
+    ? `En tu mes de cumpleaños tienes ${birthdayDiscountLabel(mode, value, currency)} en tu próxima limpieza dental`
+    : "En Dentia Clínica Dental queremos celebrar contigo";
+  // Convierte también la plantilla anterior ya guardada, que incluía esta
+  // frase fija antes de que existiera el marcador {descuento}.
+  return message
+    .replaceAll(
+      "En tu mes de cumpleaños tienes {descuento} en tu próxima limpieza dental",
+      phrase,
+    )
+    .replaceAll("{descuento}", birthdayDiscountLabel(mode, value, currency));
+}
 
 export const BIRTHDAY_MESSAGE_FOOTER =
   "Dentia Clínica Dental · Si no deseas recibir futuras promociones por WhatsApp, responde BAJA.";

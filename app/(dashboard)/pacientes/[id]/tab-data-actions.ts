@@ -15,7 +15,6 @@ import { normalizeFeatures, fotosEnabled as fotosFeatureEnabled, photoQuota } fr
 import { isR2Configured, presignDownload } from "@/lib/r2";
 import { fetchPatientPlanItems } from "@/lib/treatments/planItems";
 import { calculateTreatmentTotal, summarizePatientAccount } from "@/lib/patientAccount";
-import { currentBirthdayPeriod } from "@/lib/birthday-campaign";
 import type { Work, Dentist } from "@/components/treatments/TreatmentPlanPanel";
 import type { ApptRow, WorkDebtRow } from "@/components/history/PatientHistoryPanel";
 import type { PrescriptionRow, Medication } from "@/app/(dashboard)/pacientes/prescription-actions";
@@ -28,7 +27,7 @@ async function loadPatientBase(patientId: string) {
   const supabase = await createClient();
   const { data: patient } = await supabase
     .from("patients")
-    .select("id, clinic_id, full_name, dob")
+    .select("id, clinic_id, full_name")
     .eq("id", patientId)
     .single();
   const profile = await getProfile();
@@ -113,11 +112,6 @@ export async function getTratamientoTabData(patientId: string) {
   ]);
 
   const features = normalizeFeatures((clinicRow as { features?: unknown } | null)?.features);
-  const birthdayPeriod = currentBirthdayPeriod();
-  const isBirthdayMonth =
-    features.cumpleanos &&
-    Boolean(patient.dob) &&
-    Number(String(patient.dob).slice(5, 7)) === birthdayPeriod.month;
 
   let paymentRows: { treatment_item_id: string | null; amount: number | string }[] = [];
   let promoRows: {
@@ -155,11 +149,6 @@ export async function getTratamientoTabData(patientId: string) {
       .filter((promo) => promo.treatment_item_id)
       .map((promo) => [promo.treatment_item_id as string, Number(promo.discount_amount)]),
   );
-  const hasPromoThisYear = promoRows.some(
-    (promo) => Number(promo.birthday_year) === birthdayPeriod.year,
-  );
-  const canApplyBirthdayPromo = canBilling && isBirthdayMonth && !hasPromoThisYear;
-
   const catalog = (rawCatalog ?? []).map((c) => ({
     id: c.id as string,
     name: c.name as string,
@@ -240,7 +229,6 @@ export async function getTratamientoTabData(patientId: string) {
     })),
     permissions: {
       canClinical,
-      canApplyBirthdayPromo,
       canEditClinical,
       canSeeHistory,
       canDelete: profile?.role === "admin",

@@ -4,7 +4,6 @@ import { useActionState, useEffect, useRef, useTransition, useState } from "reac
 import { useRouter } from "next/navigation";
 import {
   addPlanWork,
-  applyBirthdayPromotion,
   deleteWork,
   updatePlanItemName,
   updatePlanItemPrice,
@@ -50,8 +49,6 @@ export function TreatmentPlanPanel({
   recetasEnabled,
   currency,
   onWorkAdded,
-  canApplyBirthdayPromo = false,
-  onBirthdayPromoApplied,
 }: {
   patientId: string;
   canWrite: boolean;
@@ -69,9 +66,6 @@ export function TreatmentPlanPanel({
   currency: string;
   /** Recarga los datos locales de la pestaña después de insertar un trabajo. */
   onWorkAdded?: () => void | Promise<void>;
-  /** Solo se activa durante el mes de cumpleaños para personal con permisos de cobro. */
-  canApplyBirthdayPromo?: boolean;
-  onBirthdayPromoApplied?: () => void | Promise<void>;
 }) {
   const total = works.reduce((s, w) => s + w.price, 0);
 
@@ -102,8 +96,6 @@ export function TreatmentPlanPanel({
               canDelete={canDelete}
               canEditName={canEditName}
               canEditPrice={canEditPrice}
-              canApplyBirthdayPromo={canApplyBirthdayPromo}
-              onBirthdayPromoApplied={onBirthdayPromoApplied}
               currency={currency}
             />
           ))}
@@ -128,8 +120,6 @@ function WorkRow({
   canDelete,
   canEditName,
   canEditPrice,
-  canApplyBirthdayPromo,
-  onBirthdayPromoApplied,
   currency,
 }: {
   work: Work;
@@ -137,8 +127,6 @@ function WorkRow({
   canDelete: boolean;
   canEditName?: boolean;
   canEditPrice?: boolean;
-  canApplyBirthdayPromo: boolean;
-  onBirthdayPromoApplied?: () => void | Promise<void>;
   currency: string;
 }) {
   const [pending, start] = useTransition();
@@ -147,15 +135,6 @@ function WorkRow({
   const [nameVal, setNameVal] = useState(work.name);
   const [editingPrice, setEditingPrice] = useState(false);
   const [priceVal, setPriceVal] = useState(String(work.price));
-  const isCleaning = work.name.toLocaleLowerCase().includes("limpieza");
-  const canRedeemPromo =
-    canApplyBirthdayPromo &&
-    isCleaning &&
-    !work.done &&
-    work.status !== "cancelled" &&
-    (work.paidAmount ?? 0) === 0 &&
-    !(work.birthdayDiscount && work.birthdayDiscount > 0);
-
   function saveName() {
     const trimmed = nameVal.trim();
     if (!trimmed || trimmed === work.name) {
@@ -242,34 +221,6 @@ function WorkRow({
             <Cake className="h-3 w-3" aria-hidden="true" />
             Promoción aplicada · −{money(work.birthdayDiscount, currency)}
           </span>
-        ) : canRedeemPromo ? (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={async () => {
-              const accepted = await confirm({
-                title: "Aplicar promoción de cumpleaños",
-                message: `Confirma la identidad del paciente y que esta limpieza corresponde a su promoción de cumpleaños. Se descontará el 10% (${money(work.price * 0.1, currency)}) y la promoción quedará aplicada una sola vez este año.`,
-                confirmText: "Aplicar 10%",
-                cancelText: "Volver",
-              });
-              if (!accepted) return;
-              start(async () => {
-                const result = await applyBirthdayPromotion(patientId, work.id);
-                if (result.error) {
-                  toast(result.error, "error");
-                  return;
-                }
-                toast(`Promoción aplicada: descuento de ${money(result.discountAmount ?? 0, currency)}.`);
-                await onBirthdayPromoApplied?.();
-                router.refresh();
-              });
-            }}
-            className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 align-middle text-[11px] font-medium text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100 disabled:opacity-60"
-          >
-            <Cake className="h-3 w-3" aria-hidden="true" />
-            {pending ? "Aplicando…" : "Aplicar 10%"}
-          </button>
         ) : null}
       </span>
       <span className="order-3 truncate text-slate-500 sm:order-none">

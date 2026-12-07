@@ -11,6 +11,8 @@ import {
   BIRTHDAY_MONTH_NAMES,
   BIRTHDAY_MESSAGE_FOOTER,
   DEFAULT_BIRTHDAY_MESSAGE,
+  resolveBirthdayDiscountMessage,
+  type BirthdayDiscountMode,
 } from "@/lib/birthday-campaign";
 import {
   createBirthdayCampaign,
@@ -25,6 +27,9 @@ export function BirthdayCampaignSetup({
   overview,
   campaign,
   initialMessage,
+  initialDiscountMode,
+  initialDiscountValue,
+  currency,
   templateError,
   canCreate,
 }: {
@@ -33,11 +38,16 @@ export function BirthdayCampaignSetup({
   overview: BirthdayOverview;
   campaign: BirthdayCampaign | null;
   initialMessage: string;
+  initialDiscountMode: BirthdayDiscountMode;
+  initialDiscountValue: number;
+  currency: string;
   templateError?: string;
   canCreate: boolean;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState(initialMessage || DEFAULT_BIRTHDAY_MESSAGE);
+  const [discountMode, setDiscountMode] = useState<BirthdayDiscountMode>(initialDiscountMode);
+  const [discountValue, setDiscountValue] = useState(String(initialDiscountValue));
   const [saving, setSaving] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,10 +56,15 @@ export function BirthdayCampaignSetup({
     setMessage(initialMessage || DEFAULT_BIRTHDAY_MESSAGE);
   }, [initialMessage]);
 
+  useEffect(() => {
+    setDiscountMode(initialDiscountMode);
+    setDiscountValue(String(initialDiscountValue));
+  }, [initialDiscountMode, initialDiscountValue]);
+
   async function handleSaveTemplate() {
     setSavingTemplate(true);
     setError(null);
-    const result = await saveBirthdayMessageTemplate(message);
+    const result = await saveBirthdayMessageTemplate(message, discountMode, Number(discountValue));
     setSavingTemplate(false);
     if (!result.ok) {
       setError(result.error);
@@ -163,8 +178,45 @@ export function BirthdayCampaignSetup({
       <section className="rounded-lg bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-5">
           <h2 className="font-semibold text-slate-800">Mensaje global de cumpleaños</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Guarda un texto reutilizable para la clínica. Cada lista mensual conserva una copia propia del mensaje. Usa {"{nombre}"} para personalizar el saludo.
+            Guarda un texto reutilizable para la clínica. Cada lista mensual conserva una copia propia del mensaje. Usa {"{nombre}"} para el saludo y {"{descuento}"} para mostrar el beneficio configurado.
           </p>
+
+          <div className="mt-4 grid gap-3 rounded-md border border-amber-200 bg-amber-50/60 p-3 sm:grid-cols-[minmax(0,1fr)_12rem] sm:items-end">
+            <label className="block text-sm">
+              <FieldLabel>Tipo de descuento</FieldLabel>
+              <select
+                className={fieldInputClass}
+                value={discountMode}
+                onChange={(event) => setDiscountMode(event.target.value as BirthdayDiscountMode)}
+                disabled={!canCreate}
+              >
+                <option value="percent">Porcentaje</option>
+                <option value="amount">Monto fijo ({currency})</option>
+              </select>
+            </label>
+            <label className="block text-sm">
+              <FieldLabel>{discountMode === "percent" ? "Porcentaje" : `Monto en ${currency}`}</FieldLabel>
+              <input
+                className={fieldInputClass}
+                type="number"
+                min="0"
+                max={discountMode === "percent" ? "100" : undefined}
+                step="0.01"
+                value={discountValue}
+                onChange={(event) => setDiscountValue(event.target.value)}
+                disabled={!canCreate}
+                required
+              />
+            </label>
+            <p className="text-xs text-amber-900 sm:col-span-2">
+              {Number(discountValue) > 0
+                ? discountMode === "percent"
+                  ? `Recepción aplicará ${discountValue}% a una limpieza dental desde el formulario de pago.`
+                  : `Recepción aplicará ${currency} ${Number(discountValue || 0).toFixed(2)} de descuento a una limpieza dental desde el formulario de pago.`
+                : "Con valor 0 la promoción queda desactivada. Recepción solo verá la casilla cuando el descuento sea mayor que cero."}
+            </p>
+          </div>
+
           <label className="mt-4 block text-sm">
             <FieldLabel>Mensaje que se abrirá en WhatsApp</FieldLabel>
             <textarea
@@ -176,7 +228,16 @@ export function BirthdayCampaignSetup({
               readOnly={!canCreate}
             />
             <p className="mt-2 text-xs text-slate-500">
-              El mensaje final incluye la firma de Dentia y la opción para dejar de recibir promociones: {BIRTHDAY_MESSAGE_FOOTER}
+              {"{descuento}"} se reemplaza al preparar la lista con el beneficio correspondiente a esta configuración.
+              El mensaje también incluye la firma de Dentia y la opción para dejar de recibir promociones: {BIRTHDAY_MESSAGE_FOOTER}
+            </p>
+            <p className="mt-2 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              Vista previa: {resolveBirthdayDiscountMessage(
+                message.replaceAll("{nombre}", "María"),
+                discountMode,
+                Number(discountValue) || 0,
+                currency,
+              )}
             </p>
           </label>
 
@@ -200,7 +261,7 @@ export function BirthdayCampaignSetup({
                 <Button
                   variant="secondary"
                   onClick={handleSaveTemplate}
-                  disabled={savingTemplate || saving || !message.trim() || Boolean(templateError)}
+                  disabled={savingTemplate || saving || !message.trim() || !discountValue || Boolean(templateError)}
                   loading={savingTemplate}
                   className="w-full sm:w-auto"
                 >

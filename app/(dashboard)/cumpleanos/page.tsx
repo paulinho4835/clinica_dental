@@ -3,7 +3,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { BirthdayCampaignSetup } from "@/components/campaigns/BirthdayCampaignSetup";
 import { requireNavAccess } from "@/lib/guard";
 import { getProfile } from "@/lib/auth";
-import { getClinicFeatures } from "@/lib/superadmin";
+import { getClinicCurrency, getClinicFeatures } from "@/lib/superadmin";
 import { boliviaTodayISO } from "@/lib/format";
 import {
   getBirthdayCampaign,
@@ -32,12 +32,13 @@ export default async function BirthdayPage({
   const month = parsePeriod(params.month, current.month, 1, 12);
   const year = parsePeriod(params.year, current.year, 2000, 2100);
 
-  const [profile, features, overview, birthdayList, template] = await Promise.all([
+  const [profile, features, overview, birthdayList, template, currency] = await Promise.all([
     getProfile(),
     getClinicFeatures(),
     getBirthdayOverview(month),
     getBirthdayCampaign(month, year),
     getBirthdayMessageTemplate(),
+    getClinicCurrency(),
   ]);
 
   return (
@@ -57,6 +58,9 @@ export default async function BirthdayPage({
         overview={overview}
         campaign={birthdayList}
         initialMessage={template.message}
+        initialDiscountMode={template.discountMode}
+        initialDiscountValue={template.discountValue}
+        currency={currency}
         templateError={template.error}
         canCreate={profile?.role === "admin"}
       />

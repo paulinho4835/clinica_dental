@@ -5,7 +5,13 @@ import { createClient } from "@/lib/supabase/server";
 import { getProfile, type CurrentProfile } from "@/lib/auth";
 import { getClinicFeatures } from "@/lib/superadmin";
 import { normalizePhone } from "@/lib/phone-utils";
-import { birthdayCampaignName, DEFAULT_BIRTHDAY_MESSAGE } from "@/lib/birthday-campaign";
+import {
+  birthdayCampaignName,
+  DEFAULT_BIRTHDAY_MESSAGE,
+  resolveBirthdayDiscountMessage,
+  type BirthdayDiscountMode,
+} from "@/lib/birthday-campaign";
+import { getClinicCurrency } from "@/lib/superadmin";
 
 export type CampaignListItem = {
   id: string;
@@ -49,7 +55,12 @@ export type BirthdayOverview = {
   withWhatsApp: number;
   error?: string;
 };
-export type BirthdayMessageTemplate = { message: string; error?: string };
+export type BirthdayMessageTemplate = {
+  message: string;
+  discountMode: BirthdayDiscountMode;
+  discountValue: number;
+  error?: string;
+};
 export type BirthdayCampaign = {
   id: string;
   name: string;
@@ -308,18 +319,29 @@ export async function getBirthdayOverview(month: number): Promise<BirthdayOvervi
 
 export async function getBirthdayMessageTemplate(): Promise<BirthdayMessageTemplate> {
   const access = await requireBirthdayAccess();
-  if ("error" in access) return { message: DEFAULT_BIRTHDAY_MESSAGE, error: access.error };
+  if ("error" in access) {
+    return { message: DEFAULT_BIRTHDAY_MESSAGE, discountMode: "percent", discountValue: 10, error: access.error };
+  }
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("birthday_campaign_settings")
-    .select("message")
+    .select("message, discount_mode, discount_value")
     .eq("clinic_id", access.profile.clinicId)
     .maybeSingle();
   if (error) {
     console.error("No se pudo cargar el mensaje de cumpleaños.", error);
-    return { message: DEFAULT_BIRTHDAY_MESSAGE, error: "No se pudo cargar el mensaje guardado." };
+    return {
+      message: DEFAULT_BIRTHDAY_MESSAGE,
+      discountMode: "percent",
+      discountValue: 10,
+      error: "No se pudo cargar la configuración guardada.",
+    };
   }
-  return { message: data?.message ?? DEFAULT_BIRTHDAY_MESSAGE };
+  return {
+    message: data?.message ?? DEFAULT_BIRTHDAY_MESSAGE,
+    discountMode: (data?.discount_mode as BirthdayDiscountMode | undefined) ?? "percent",
+    discountValue: Number(data?.discount_value ?? 10),
+  };
 }
 
 async function persistBirthdayMessageTemplate(
@@ -339,7 +361,11 @@ async function persistBirthdayMessageTemplate(
   return null;
 }
 
-export async function saveBirthdayMessageTemplate(message: string): Promise<SendState> {
+export async function saveBirthdayMessageTemplate(
+  message: string,
+  discountMode: BirthdayDiscountMode,
+  discountValue: number,
+): Promise<SendState> {
   const access = await requireBirthdayAccess();
   if ("error" in access) return { ok: false, error: access.error };
   if (!CAMPAIGN_CREATE_ROLES.has(access.profile.role)) {
@@ -349,14 +375,29 @@ export async function saveBirthdayMessageTemplate(message: string): Promise<Send
   if (!trimmedMessage || trimmedMessage.length > 2000) {
     return { ok: false, error: "El mensaje debe tener entre 1 y 2000 caracteres." };
   }
+  if (
+    !["percent", "amount"].includes(discountMode) ||
+    !Number.isFinite(discountValue) || discountValue < 0 ||
+    (discountMode === "percent" && discountValue > 100)
+  ) {
+    return { ok: false, error: "Configura un descuento válido. El porcentaje debe estar entre 0 y 100." };
+  }
   const supabase = await createClient();
-  const error = await persistBirthdayMessageTemplate(
-    supabase,
-    access.profile.clinicId,
-    access.profile.userId,
-    trimmedMessage,
+  const { error } = await supabase.from("birthday_campaign_settings").upsert(
+    {
+      clinic_id: access.profile.clinicId,
+      message: trimmedMessage,
+      discount_mode: discountMode,
+      discount_value: discountValue,
+      updated_by: access.profile.userId,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "clinic_id" },
   );
-  if (error) return { ok: false, error };
+  if (error) {
+    console.error("No se pudo guardar la configuración de cumpleaños.", error);
+    return { ok: false, error: "No se pudo guardar la configuración. Inténtalo de nuevo." };
+  }
   revalidatePath("/cumpleanos");
   return { ok: true };
 }
@@ -420,6 +461,23 @@ export async function createBirthdayCampaign(
   );
   if (templateError) return { ok: false, error: templateError };
 
+  const [{ data: birthdaySettings }, currency] = await Promise.all([
+    supabase
+      .from("birthday_campaign_settings")
+      .select("discount_mode, discount_value")
+      .eq("clinic_id", access.profile.clinicId)
+      .maybeSingle(),
+    getClinicCurrency(),
+  ]);
+  const discountMode = (birthdaySettings?.discount_mode as BirthdayDiscountMode | undefined) ?? "percent";
+  const discountValue = Number(birthdaySettings?.discount_value ?? 10);
+  const campaignMessage = resolveBirthdayDiscountMessage(
+    trimmedMessage,
+    discountMode,
+    discountValue,
+    currency,
+  );
+
   const { data: existing } = await supabase
     .from("campaigns")
     .select("id")
@@ -436,7 +494,7 @@ export async function createBirthdayCampaign(
     .insert({
       clinic_id: access.profile.clinicId,
       name,
-      message: trimmedMessage,
+      message: campaignMessage,
       birthday_month: month,
       birthday_year: year,
       created_by: access.profile.userId,
@@ -466,11 +524,28 @@ export async function createBirthdayCampaign(
 export async function getCampaign(campaignId: string): Promise<CampaignDetail> {
   const access = await requireCampaignRecordAccess(campaignId);
   if ("error" in access) return null;
-  const { campaign } = access;
+  const { campaign, supabase, profile } = access;
+  let message = campaign.message;
+  if (campaign.birthday_month != null) {
+    const [{ data: settings }, currency] = await Promise.all([
+      supabase
+        .from("birthday_campaign_settings")
+        .select("discount_mode, discount_value")
+        .eq("clinic_id", profile.clinicId)
+        .maybeSingle(),
+      getClinicCurrency(),
+    ]);
+    message = resolveBirthdayDiscountMessage(
+      message,
+      (settings?.discount_mode as BirthdayDiscountMode | undefined) ?? "percent",
+      Number(settings?.discount_value ?? 10),
+      currency,
+    );
+  }
   return {
     id: campaign.id,
     name: campaign.name,
-    message: campaign.message,
+    message,
     birthdayMonth: campaign.birthday_month ?? null,
     birthdayYear: campaign.birthday_year ?? null,
   };

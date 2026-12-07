@@ -5,6 +5,7 @@ export type PlanItemRow = {
   id: string;
   name: string;
   price: number;
+  status?: string;
   paidAmount: number;
   labCost: number;
   labAppliedAmount?: number;
@@ -71,6 +72,7 @@ export async function fetchPatientPlanItems(
         id: it.id as string,
         name: (proc?.name ?? (it.custom_name as string)) || "—",
         price: Number(it.price),
+        status: String(it.status ?? "proposed"),
         paidAmount: paidByItem.get(it.id as string) ?? 0,
         labCost: labCostByItem.get(it.id as string) ?? 0,
         labAppliedAmount: labAppliedByItem.get(it.id as string) ?? 0,
