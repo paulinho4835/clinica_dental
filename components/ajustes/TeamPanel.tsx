@@ -2,12 +2,14 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { confirm } from "@/lib/confirm";
+import { toast } from "@/lib/toast";
 import { Eye, EyeOff } from "lucide-react";
 import {
   createTeamUser,
   updateTeamUserRole,
   updateTeamUserPhone,
-  removeTeamUser,
+  deactivateTeamUser,
   type ActionState,
 } from "@/app/(dashboard)/ajustes/actions";
 
@@ -90,15 +92,25 @@ function MemberRow({ member, isSelf }: { member: TeamMember; isSelf: boolean }) 
     });
   }
 
-  function remove() {
-    if (!confirm(`¿Desactivar la cuenta de ${member.full_name}? Se ocultará del equipo y podrá reactivarse después.`))
-      return;
+  async function deactivate() {
+    const ok = await confirm({
+      title: "Desactivar cuenta",
+      message: `¿Desactivar a ${member.full_name}? Ya no podrá iniciar sesión y dejará de aparecer en el equipo activo. Su perfil y sus registros (citas, trabajos, pagos y comisiones) se conservan. Como el cupo cuenta solo cuentas activas, se libera un lugar. Un superadmin podrá reactivarla.`,
+      confirmText: "Sí, desactivar",
+      tone: "danger",
+    });
+    if (!ok) return;
+
     start(async () => {
       const fd = new FormData();
       fd.set("userId", member.id);
-      const res = await removeTeamUser(fd);
-      if (res.error) alert(res.error);
-      else router.refresh();
+      const res = await deactivateTeamUser(fd);
+      if (res.error) {
+        toast(res.error, "error");
+      } else {
+        toast("Cuenta desactivada. Sus datos se conservan y se liberó un lugar del cupo.", "success");
+        router.refresh();
+      }
     });
   }
 
@@ -133,7 +145,7 @@ function MemberRow({ member, isSelf }: { member: TeamMember; isSelf: boolean }) 
               </select>
               <button
                 disabled={pending}
-                onClick={remove}
+                onClick={deactivate}
                 className="rounded-md border border-red-200 px-2 py-1 text-xs text-red-600 hover:bg-red-50 disabled:opacity-50"
               >
                 Desactivar

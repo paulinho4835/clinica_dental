@@ -349,7 +349,7 @@ export async function updateClinicProfile(
   return { ok: true };
 }
 
-export async function removeTeamUser(formData: FormData): Promise<ActionState> {
+export async function deactivateTeamUser(formData: FormData): Promise<ActionState> {
   const auth = await assertClinicAdmin();
   if ("error" in auth) return { error: auth.error };
   const { profile } = auth;
@@ -357,7 +357,7 @@ export async function removeTeamUser(formData: FormData): Promise<ActionState> {
   const userId = String(formData.get("userId") ?? "");
   if (!userId) return { error: "Usuario inválido." };
   if (userId === profile.userId)
-    return { error: "No puedes eliminar tu propia cuenta." };
+    return { error: "No puedes desactivar tu propia cuenta." };
 
   const admin = createAdminClient();
 
@@ -369,7 +369,7 @@ export async function removeTeamUser(formData: FormData): Promise<ActionState> {
   if (!target || target.clinic_id !== profile.clinicId)
     return { error: "Usuario no encontrado en tu clínica." };
   if (target.role === "admin")
-    return { error: "No puedes eliminar a otro administrador." };
+    return { error: "No puedes desactivar a otro administrador." };
 
   // Desactivar conserva historial, comisiones, citas y pagos del doctor.
   // Borrar auth rompe FKs y elimina trazabilidad.
