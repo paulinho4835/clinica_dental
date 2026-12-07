@@ -15,9 +15,11 @@ import { requireFeature } from "@/lib/guard";
 import { getInitials } from "@/lib/format";
 import { applyPatientSearch, patientSearchTerms, patientPhoneDigits } from "@/lib/patientSearchTerms";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Cake } from "lucide-react";
 import { usageLevel } from "@/lib/storageLimits";
 import type { IntakeAnswerSnapshot } from "@/lib/intakeQuestions";
+import { normalizeFeatures } from "@/lib/features";
+import { currentBirthdayPeriod } from "@/lib/birthday-campaign";
 
 const AVATAR_COLORS = [
   "bg-violet-100 text-violet-700",
@@ -85,7 +87,7 @@ export default async function PatientsPage({
   const PATIENTS_PAGE_LIMIT = 50;
   let query = supabase
     .from("patients")
-    .select("id, full_name, national_id, phone, medical_alerts")
+    .select("id, full_name, national_id, phone, medical_alerts, birth_month")
     .order("full_name");
 
   if (hasSearch) {
@@ -94,7 +96,14 @@ export default async function PatientsPage({
     query = query.limit(PATIENTS_PAGE_LIMIT);
   }
 
-  const { data: patients } = await query;
+  const [{ data: patients }, { data: clinicFeaturesRow }] = await Promise.all([
+    query,
+    profile?.clinicId
+      ? supabase.from("clinics").select("features").eq("id", profile.clinicId).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const birthdayIndicatorsEnabled = normalizeFeatures(clinicFeaturesRow?.features).cumpleanos;
+  const currentMonth = currentBirthdayPeriod().month;
   const truncated = !hasSearch && totalPatients !== null && totalPatients > PATIENTS_PAGE_LIMIT;
 
   // Registros entrantes (auto-registro de pacientes nuevos vía WhatsApp).
@@ -218,7 +227,15 @@ export default async function PatientsPage({
                 {getInitials(p.full_name)}
               </span>
               <div>
-                <div className="font-medium">{p.full_name}</div>
+                <div className="flex items-center gap-1.5 font-medium">
+                  {p.full_name}
+                  {birthdayIndicatorsEnabled && Number(p.birth_month) === currentMonth && (
+                    <Cake
+                      className="h-4 w-4 shrink-0 text-amber-600"
+                      aria-label="Cumpleaños este mes"
+                    />
+                  )}
+                </div>
                 <div className="text-xs text-slate-500">
                   {p.national_id ? `CI: ${p.national_id}` : "Sin CI"}
                   {!isDoctor && (

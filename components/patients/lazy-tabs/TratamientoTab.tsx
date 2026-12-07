@@ -56,6 +56,8 @@ export function TratamientoTab({
           recetasEnabled={data.recetasEnabled}
           currency={data.currency}
           onWorkAdded={refreshData}
+          canApplyBirthdayPromo={permissions.canApplyBirthdayPromo}
+          onBirthdayPromoApplied={refreshData}
         />
       </section>
 

@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { can, canEditPlanItemName } from "@/lib/rbac";
 
-export type ActionState = { error?: string; ok?: boolean };
+export type ActionState = { error?: string; ok?: boolean; discountAmount?: number };
 
 // Crea un plan de tratamiento con una fase inicial "General".
 export async function createPlan(patientId: string): Promise<ActionState> {
@@ -270,15 +270,76 @@ export async function updatePlanItemPrice(
     return { error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
 
   const supabase = await createClient();
+  const { data: birthdayPromo, error: birthdayPromoError } = await supabase
+    .from("birthday_promo_redemptions")
+    .select("id")
+    .eq("clinic_id", profile.clinicId)
+    .eq("treatment_item_id", parsed.data.item_id)
+    .maybeSingle();
+  if (birthdayPromoError) return { error: birthdayPromoError.message };
+  if (birthdayPromo) {
+    return { error: "Este precio ya incluye una promoción de cumpleaños y está protegido." };
+  }
+
   const { error } = await supabase
     .from("treatment_items")
     .update({ price: parsed.data.price })
     .eq("id", parsed.data.item_id)
     .eq("clinic_id", profile.clinicId);
+  if (error?.message.includes("birthday_promo_price_locked")) {
+    return { error: "Este precio ya incluye una promoción de cumpleaños y está protegido." };
+  }
   if (error) return { error: error.message };
 
   revalidatePath(`/pacientes/${parsed.data.patient_id}`);
   return { ok: true };
+}
+
+const BirthdayPromoSchema = z.object({
+  patientId: z.string().uuid(),
+  treatmentItemId: z.string().uuid(),
+});
+
+// Aplica el descuento desde la BD, donde se validan el mes, el flag de la
+// clínica, el tratamiento seleccionado y el canje único por paciente/año.
+export async function applyBirthdayPromotion(
+  patientId: string,
+  treatmentItemId: string,
+): Promise<ActionState> {
+  const profile = await getProfile();
+  if (!profile) return { error: "Sesión expirada." };
+  if (!can(profile.role, "billing:write"))
+    return { error: "Sin permiso para aplicar promociones." };
+
+  const parsed = BirthdayPromoSchema.safeParse({ patientId, treatmentItemId });
+  if (!parsed.success) return { error: "Paciente o tratamiento inválido." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("redeem_birthday_cleaning_discount", {
+    p_patient_id: parsed.data.patientId,
+    p_treatment_item_id: parsed.data.treatmentItemId,
+  });
+  if (error) {
+    const code = error.message;
+    const friendly: Record<string, string> = {
+      birthday_promo_not_enabled: "El módulo Cumpleaños está desactivado para esta clínica.",
+      birthday_promo_outside_birthday_month: "La promoción solo se puede aplicar durante el mes de cumpleaños registrado.",
+      birthday_promo_already_redeemed: "La promoción de este año ya fue aplicada a una limpieza.",
+      birthday_promo_requires_cleaning: "La promoción solo aplica a un tratamiento de limpieza dental.",
+      birthday_promo_treatment_has_payments: "No se puede aplicar: este tratamiento ya tiene pagos registrados.",
+      birthday_promo_treatment_unavailable: "La promoción solo aplica antes de marcar la limpieza como realizada.",
+      birthday_promo_invalid_price: "El precio de la limpieza no permite calcular el descuento.",
+      treatment_invalid: "El tratamiento no pertenece a la ficha de este paciente.",
+      patient_invalid: "No se encontró al paciente en esta clínica.",
+      operation_forbidden: "Tu sesión no tiene permiso para aplicar esta promoción.",
+    };
+    return { error: friendly[code] ?? "No se pudo aplicar la promoción de cumpleaños." };
+  }
+
+  const result = data as { discountAmount?: number } | null;
+  revalidatePath(`/pacientes/${parsed.data.patientId}`);
+  revalidatePath("/cuentas");
+  return { ok: true, discountAmount: Number(result?.discountAmount ?? 0) };
 }
 
 // Elimina un trabajo del plan. Una vez agregado, SOLO el admin puede borrarlo

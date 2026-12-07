@@ -19,6 +19,18 @@ export const DEFAULT_BIRTHDAY_MESSAGE =
 export const BIRTHDAY_MESSAGE_FOOTER =
   "Dentia Clínica Dental · Si no deseas recibir futuras promociones por WhatsApp, responde BAJA.";
 
+export function currentBirthdayPeriod(now: Date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: "America/La_Paz",
+    year: "numeric",
+    month: "numeric",
+  }).formatToParts(now);
+  return {
+    month: Number(parts.find((part) => part.type === "month")?.value),
+    year: Number(parts.find((part) => part.type === "year")?.value),
+  };
+}
+
 export function withBirthdayMessageFooter(message: string): string {
   const trimmed = message.trim();
   if (trimmed.toLocaleLowerCase().includes(BIRTHDAY_MESSAGE_FOOTER.toLocaleLowerCase())) return trimmed;

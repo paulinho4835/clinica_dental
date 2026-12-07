@@ -12,7 +12,7 @@ import type { TeethMap } from "@/lib/odontogram/types";
 import { PEDIATRIC_QUADRANTS, PEDIATRIC_QUADRANT_NUMBERS } from "@/lib/odontogram/pediatricTypes";
 import { savePediatricOdontogram } from "@/app/(dashboard)/pacientes/pediatric-odontogram-actions";
 import { money, calcAge, fmtIsoDate, boliviaDateISO, BOLIVIA_TZ } from "@/lib/format";
-import { CalendarPlus } from "lucide-react";
+import { Cake, CalendarPlus, Check } from "lucide-react";
 import { getClinicCurrency } from "@/lib/superadmin";
 import Link from "next/link";
 import { normalizeFeatures } from "@/lib/features";
@@ -29,6 +29,7 @@ import { CuentaTab } from "@/components/patients/lazy-tabs/CuentaTab";
 import { DocumentosTab } from "@/components/patients/lazy-tabs/DocumentosTab";
 import { SettingsTabs, type SettingsTab } from "@/components/ui/SettingsTabs";
 import type { IntakeAnswerSnapshot } from "@/lib/intakeQuestions";
+import { currentBirthdayPeriod } from "@/lib/birthday-campaign";
 
 export default async function PatientPage({
   params,
@@ -130,6 +131,23 @@ export default async function PatientPage({
   });
 
   const features = normalizeFeatures(clinicRow?.features);
+  const birthdayPeriod = currentBirthdayPeriod();
+  const birthdayThisMonth =
+    features.cumpleanos &&
+    Boolean(patient.dob) &&
+    Number(String(patient.dob).slice(5, 7)) === birthdayPeriod.month;
+  let birthdayPromoRedeemed = false;
+  if (birthdayThisMonth && canBilling) {
+    const { data: redemption } = await supabase
+      .from("birthday_promo_redemptions")
+      .select("id")
+      .eq("clinic_id", patient.clinic_id)
+      .eq("patient_id", patient.id)
+      .eq("birthday_month", birthdayPeriod.month)
+      .eq("birthday_year", birthdayPeriod.year)
+      .maybeSingle();
+    birthdayPromoRedeemed = Boolean(redemption);
+  }
   // "Agendar cita": abre la agenda con este paciente preelegido.
   const canSchedule =
     features.agenda &&
@@ -375,6 +393,19 @@ export default async function PatientPage({
             {patient.full_name}
             {calcAge(patient.dob) !== null && (
               <span className="text-2xl font-bold text-slate-400">{calcAge(patient.dob)} años</span>
+            )}
+            {birthdayThisMonth && (
+              <span
+                title={birthdayPromoRedeemed ? "Promoción de cumpleaños aplicada" : "Cumpleaños este mes"}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 align-middle text-xs font-semibold ${
+                  birthdayPromoRedeemed
+                    ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                    : "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                }`}
+              >
+                {birthdayPromoRedeemed ? <Check className="h-3.5 w-3.5" /> : <Cake className="h-3.5 w-3.5" />}
+                {birthdayPromoRedeemed ? "Promoción aplicada" : "Cumple este mes"}
+              </span>
             )}
           </h1>
           <div className="flex flex-wrap items-start gap-2">
